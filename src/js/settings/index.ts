@@ -104,7 +104,8 @@ export const settings = {
      * @returns {string}
      */
     get url() {
-      return "wss://" + this.host + ":" + this.port + this.path;
+      const port = this.port === "443" ? "" : ":" + this.port;
+      return "wss://" + this.host + port + this.path;
     },
   },
 
@@ -223,7 +224,7 @@ export const settings = {
       hint: "MindFlayer.websocketHostHint",
       scope: "client",
       type: String,
-      default: "localhost",
+      default: location.hostname.replace(/^foundry\./i, "mindflayer."),
       config: true,
       onChange: () => {
         reload(getModuleInstance(), Socket.name);
@@ -247,7 +248,7 @@ export const settings = {
       hint: "MindFlayer.websocketPathHint",
       scope: "client",
       type: String,
-      default: "/ws/vtt",
+      default: "/ws",
       config: true,
       onChange: () => {
         reload(getModuleInstance(), Socket.name);

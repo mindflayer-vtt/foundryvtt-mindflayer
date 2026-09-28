@@ -82,7 +82,8 @@ test.describe("real Foundry compatibility", () => {
         static CLOSING = 2;
         static CLOSED = 3;
         constructor(url: string | URL, protocols?: string | string[]) {
-          if (String(url).startsWith("wss://localhost:443/")) return new MindflayerSocket();
+          const target = new URL(String(url), location.href);
+          if (target.protocol === "wss:" && target.pathname.startsWith("/ws")) return new MindflayerSocket();
           return new NativeWebSocket(url, protocols);
         }
       };

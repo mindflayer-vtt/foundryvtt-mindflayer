@@ -8,7 +8,7 @@ import { settings } from "../../src/js/settings";
 
 describe("settings reconfiguration boundaries", () => {
   beforeEach(() => {
-    (globalThis as any).location = { reload: vi.fn() };
+    (globalThis as any).location = { hostname: "foundry.example.com", reload: vi.fn() };
     settings.init();
   });
 
@@ -24,6 +24,19 @@ describe("settings reconfiguration boundaries", () => {
     }
     expect(reload).toHaveBeenCalledTimes(3);
     for (const call of reload.mock.calls) expect(call[1]).toBe("Socket");
+  });
+
+  test("defaults to the Elderbrain websocket beside Foundry", () => {
+    const registrations = game.settings.registrations;
+    const prefix = "mindflayer-token-controller.";
+    expect(registrations.get(`${prefix}websocketHost`).default).toBe("mindflayer.example.com");
+    expect(registrations.get(`${prefix}websocketPort`).default).toBe("443");
+    expect(registrations.get(`${prefix}websocketPath`).default).toBe("/ws");
+
+    game.settings.get.mockImplementation((_scope: string, key: string) =>
+      registrations.get(`${prefix}${key}`)?.default,
+    );
+    expect(settings.websocket.url).toBe("wss://mindflayer.example.com/ws");
   });
 
   test("camera mode selectively reloads CameraControl", () => {
