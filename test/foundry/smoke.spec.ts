@@ -45,6 +45,7 @@ test.describe("real Foundry compatibility", () => {
   test.skip(!configured, "FOUNDRY_URL is not configured");
 
   test("Mindflayer and its critical Foundry 14 boundaries are available", async ({ page }) => {
+    test.setTimeout(45_000);
     const startupErrors: string[] = [];
     const consoleWarnings: Array<{ text: string; url: string }> = [];
     await page.addInitScript(() => {
@@ -283,6 +284,33 @@ test.describe("real Foundry compatibility", () => {
     expect(loadedSubmodules).toEqual(
       expect.arrayContaining(["Socket", "ControllerManager", "CameraControl", "DoorHandler", "TokenTorch"]),
     );
+    const notificationBehavior = await page.evaluate(async () => {
+      const fullscreen = game.modules.get("mindflayer-token-controller").instance.modules.Fullscreen;
+      const wakeLock = fullscreen.wakeLock;
+      const ensureWakeLock = wakeLock.ensureWakeLock;
+      wakeLock.ensureWakeLock = () => Promise.resolve();
+      const notifications = ui.notifications as any;
+      try {
+        const loading = notifications.info("Loading Smoke Scene", { permanent: true });
+        const initiallyVisible = notifications.has(loading);
+        fullscreen.enabled = true;
+        const clearedOnFullscreen = !notifications.has(loading);
+        const later = notifications.info("Later Smoke Scene", { permanent: true });
+        const laterTemporary = later?.permanent === false;
+        await new Promise((resolve) => setTimeout(resolve, notifications.constructor.LIFETIME_MS + 500));
+        const laterDismissed = !notifications.has(later);
+        return { initiallyVisible, clearedOnFullscreen, laterTemporary, laterDismissed };
+      } finally {
+        fullscreen.enabled = false;
+        wakeLock.ensureWakeLock = ensureWakeLock;
+      }
+    });
+    expect(notificationBehavior).toEqual({
+      initiallyVisible: true,
+      clearedOnFullscreen: true,
+      laterTemporary: true,
+      laterDismissed: true,
+    });
     const receiverProtocol = await page.evaluate(() =>
       globalThis.__mindflayerSockets.flatMap((socket) =>
         socket.sent.map((payload) => JSON.parse(payload)),
@@ -306,7 +334,9 @@ test.describe("real Foundry compatibility", () => {
       const priorMappings = structuredClone(game.settings.get(moduleId, "settings"));
       const selectedTokenFlag = `selectedToken_${game.user.id}`;
       const priorSelectedToken = game.user.getFlag(moduleId, selectedTokenFlag);
+      let actorDocument: any;
       let tokenDocument: SmokeTokenDocument | undefined;
+      let secondTokenDocument: SmokeTokenDocument | undefined;
       let wallDocument: SmokeWallDocument | undefined;
 
       const waitFor = async (predicate: () => unknown, message: string, timeout = 5000) => {
@@ -318,8 +348,16 @@ test.describe("real Foundry compatibility", () => {
       };
 
       try {
+        actorDocument = await (game as any).actors.documentClass.create({
+          name: "Mindflayer Smoke Actor",
+          type: "base",
+          ownership: { [game.user.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER },
+        });
         [tokenDocument] = await scene.createEmbeddedDocuments("Token", [
-          { name: "Mindflayer Smoke Token", x: 500, y: 500, width: 1, height: 1 },
+          { name: "Mindflayer Smoke Token", actorId: actorDocument.id, x: 500, y: 500, width: 1, height: 1 },
+        ]);
+        [secondTokenDocument] = await scene.createEmbeddedDocuments("Token", [
+          { name: "Mindflayer Smoke Second Token", actorId: actorDocument.id, x: 800, y: 500, width: 1, height: 1 },
         ]);
         [wallDocument] = await scene.createEmbeddedDocuments("Wall", [
           {
@@ -328,7 +366,7 @@ test.describe("real Foundry compatibility", () => {
             ds: CONST.WALL_DOOR_STATES.CLOSED,
           },
         ]);
-        if (!tokenDocument || !wallDocument) {
+        if (!tokenDocument || !secondTokenDocument || !wallDocument) {
           throw new Error("Failed to create disposable smoke documents");
         }
         const token = tokenDocument;
@@ -470,6 +508,31 @@ test.describe("real Foundry compatibility", () => {
           state: "up",
         });
 
+        await game.user.unsetFlag(moduleId, selectedTokenFlag);
+        const initialToken = keypad.token;
+        const ownedTokenIds = canvas.tokens.placeables
+          .filter((placeable: any) => placeable.actor?.testUserPermission(game.user, "OWNER"))
+          .map((placeable: any) => placeable.id)
+          .sort();
+        const expectedNextTokenId = ownedTokenIds[(ownedTokenIds.indexOf(initialToken.id) + 1) % ownedTokenIds.length];
+        socket._dispatch({
+          type: "key-event",
+          "controller-id": controllerId,
+          key: "Q",
+          state: "down",
+        });
+        await waitFor(
+          () => game.user.getFlag(moduleId, selectedTokenFlag) === expectedNextTokenId &&
+            keypad.token?.id === expectedNextTokenId,
+          "TokenSelect did not advance from the effective default token on the first Q press",
+        );
+        socket._dispatch({
+          type: "key-event",
+          "controller-id": controllerId,
+          key: "Q",
+          state: "up",
+        });
+
         return {
           cameraAction,
           doorOpened: wall.ds === CONST.WALL_DOOR_STATES.OPEN,
@@ -477,6 +540,7 @@ test.describe("real Foundry compatibility", () => {
             token.light.bright === 0 && token.light.dim === 0,
           tokenMoved:
             movedPosition.x !== originalPosition.x || movedPosition.y !== originalPosition.y,
+          tokenSwitched: keypad.token?.id === expectedNextTokenId && expectedNextTokenId !== initialToken.id,
           keypadCount: instance.modules.ControllerManager.keypads.length,
           controllerDialog,
           outboundMessages: globalThis.__mindflayerSockets.flatMap((socket) =>
@@ -486,7 +550,9 @@ test.describe("real Foundry compatibility", () => {
       } finally {
         if (wallDocument) await wallDocument.update({ ds: CONST.WALL_DOOR_STATES.CLOSED });
         if (tokenDocument) await scene.deleteEmbeddedDocuments("Token", [tokenDocument.id]);
+        if (secondTokenDocument) await scene.deleteEmbeddedDocuments("Token", [secondTokenDocument.id]);
         if (wallDocument) await scene.deleteEmbeddedDocuments("Wall", [wallDocument.id]);
+        if (actorDocument) await actorDocument.delete();
         await game.settings.set(moduleId, "settings", priorMappings);
         if (priorSelectedToken === undefined) {
           await game.user.unsetFlag(moduleId, selectedTokenFlag);
@@ -500,6 +566,7 @@ test.describe("real Foundry compatibility", () => {
       doorOpened: true,
       torchDisabled: true,
       tokenMoved: true,
+      tokenSwitched: true,
       keypadCount: 1,
       controllerDialog: {
         selected: "smoke-controller",
@@ -616,5 +683,114 @@ test.describe("real Foundry compatibility", () => {
     });
     expect(relevantWarnings).toEqual([]);
     console.log(JSON.stringify(state, null, 2));
+  });
+
+  test("managed Beamer clears scene loading notices and expires later notices", async ({ page, browser }) => {
+    test.setTimeout(60_000);
+    const moduleId = "mindflayer-token-controller";
+    const password = "disposable-beamer-test-password";
+    const name = `Mindflayer Smoke Beamer ${Date.now()}`;
+    const target = new URL(process.env.FOUNDRY_URL!);
+    target.pathname = "/join";
+    target.searchParams.set("world", process.env.FOUNDRY_TEST_WORLD!);
+    await page.goto(target.toString());
+    const gmSelect = page.locator('select[name="userid"], select[name="user"]');
+    if (await gmSelect.count()) await gmSelect.selectOption({ label: process.env.FOUNDRY_TEST_USER! });
+    else await page.locator('input[name="username"]').fill(process.env.FOUNDRY_TEST_USER!);
+    await page.locator("input[name=password]").fill(process.env.FOUNDRY_TEST_PASSWORD!);
+    await page.locator('button[name="join"]').click();
+    await page.waitForFunction(() => game?.ready === true);
+
+    let createdUserId: string | undefined;
+    let previousBeamerId: string | undefined;
+    try {
+      ({ createdUserId, previousBeamerId } = await page.evaluate(async ({ moduleId, name, password }) => {
+        const previousBeamerId = game.settings.get(moduleId, "beamerUserId");
+        const user = await foundry.documents.User.create({ name, password, role: CONST.USER_ROLES.PLAYER });
+        await game.settings.set(moduleId, "beamerUserId", user.id);
+        return { createdUserId: user.id, previousBeamerId };
+      }, { moduleId, name, password }));
+
+      const beamerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      try {
+        await beamerContext.addInitScript(() => {
+          const NativeWebSocket = globalThis.WebSocket;
+          (globalThis as any).WebSocket = class WebSocketProxy {
+            static CONNECTING = 0;
+            static OPEN = 1;
+            static CLOSING = 2;
+            static CLOSED = 3;
+            constructor(url: string | URL, protocols?: string | string[]) {
+              const target = new URL(String(url), location.href);
+              if (target.protocol === "wss:" && target.pathname.startsWith("/ws")) {
+                const listeners = new Map<string, Array<(event: Event) => void>>();
+                const socket = {
+                  readyState: 1,
+                  addEventListener(type: string, listener: (event: Event) => void) {
+                    if (!listeners.has(type)) listeners.set(type, []);
+                    listeners.get(type)!.push(listener);
+                  },
+                  send() {},
+                  close() {},
+                };
+                queueMicrotask(() => listeners.get("open")?.forEach((listener) => listener(new Event("open"))));
+                return socket;
+              }
+              return new NativeWebSocket(url, protocols);
+            }
+          };
+        });
+        const beamerPage = await beamerContext.newPage();
+        await beamerPage.goto(target.toString());
+        const beamerSelect = beamerPage.locator('select[name="userid"], select[name="user"]');
+        if (await beamerSelect.count()) await beamerSelect.selectOption({ label: name });
+        else await beamerPage.locator('input[name="username"]').fill(name);
+        await beamerPage.locator("input[name=password]").fill(password);
+        await beamerPage.locator('button[name="join"]').click();
+        await expect.poll(() => beamerPage.evaluate(() => {
+          const modules = game?.modules?.get("mindflayer-token-controller")?.instance?.modules;
+          return game?.ready === true && modules?.Fullscreen?.enabled === true;
+        }).catch(() => false), { timeout: 30_000 }).toBe(true);
+
+        const result = await beamerPage.evaluate(async () => {
+          const modules = game.modules.get("mindflayer-token-controller").instance.modules;
+          const fullscreen = modules.Fullscreen;
+          const notifications = ui.notifications as any;
+          fullscreen.enabled = false;
+          const loading = notifications.info("Loading Beamer Smoke Scene", { permanent: true });
+          const initiallyVisible = notifications.has(loading);
+          modules.BeamerPresentation.ready();
+          await new Promise<void>((resolve, reject) => {
+            const started = Date.now();
+            const poll = () => {
+              if (fullscreen.enabled) return resolve();
+              if (Date.now() - started > 5000) return reject(new Error("Beamer did not reenter fullscreen"));
+              setTimeout(poll, 25);
+            };
+            poll();
+          });
+          const clearedOnFullscreen = !notifications.has(loading);
+          const later = notifications.info("Later Beamer Smoke Scene", { permanent: true });
+          const laterTemporary = later?.permanent === false;
+          await new Promise((resolve) => setTimeout(resolve, notifications.constructor.LIFETIME_MS + 500));
+          return { initiallyVisible, clearedOnFullscreen, laterTemporary, laterDismissed: !notifications.has(later) };
+        });
+        expect(result).toEqual({
+          initiallyVisible: true,
+          clearedOnFullscreen: true,
+          laterTemporary: true,
+          laterDismissed: true,
+        });
+      } finally {
+        await beamerContext.close();
+      }
+    } finally {
+      if (createdUserId) {
+        await page.evaluate(async ({ moduleId, previousBeamerId, createdUserId }) => {
+          await game.settings.set(moduleId, "beamerUserId", previousBeamerId ?? "");
+          await game.users.get(createdUserId)?.delete();
+        }, { moduleId, previousBeamerId, createdUserId });
+      }
+    }
   });
 });
