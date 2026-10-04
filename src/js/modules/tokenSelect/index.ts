@@ -71,7 +71,8 @@ export default class TokenSelect extends AbstractSubModule {
     if (player === null) {
       return;
     }
-    const tokens = TokenUtil.findAllTokensFor(player);
+    const tokens = TokenUtil.findAllTokensFor(player, true);
+    if (tokens.length === 0) return;
     const currentToken = TokenUtil.getTokenFor(player, true);
     const currentIndex = tokens.findIndex((token: { id: string }) => token.id === currentToken?.id);
     const nextToken = tokens[(currentIndex + 1) % tokens.length];

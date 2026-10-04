@@ -171,6 +171,15 @@ describe("token selection and combat turns", () => {
     );
   });
 
+  test("ignores Q when the player has no owned token on this scene", () => {
+    const manager = managerHarness();
+    const feature = new TokenSelect(featureInstance(manager) as unknown as MindFlayer);
+    const player = { id: "player", name: "Player" };
+    feature.ready();
+    expect(() => manager.tick(1, { controller: { player, isJustDown: () => true } })).not.toThrow();
+    expect(game.user.setFlag).not.toHaveBeenCalled();
+  });
+
   test("only the owner of the active combatant can advance the turn", () => {
     const manager = managerHarness();
     const nextTurn = vi.fn();
