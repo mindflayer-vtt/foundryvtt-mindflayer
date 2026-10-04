@@ -27,6 +27,11 @@ exact migration target. `FOUNDRY_VERSION` is the single exact-build override;
 the harness never falls back to `latest`. It copies the production build into
 the disposable Foundry module directory and keeps all disposable
 Foundry state under the ignored `.foundry-test-data/` directory.
+The container keeps downloaded releases in
+`.foundry-test-data/container_cache/foundryvtt-<version>.zip`. The harness
+automatically uses a matching cached archive on later runs, so a new release
+URL is needed only for the first download or a version change. An explicit
+`FOUNDRY_RELEASE_URL` still takes precedence.
 
 1. Copy `.env.example` to `.env` and fill in either `FOUNDRY_RELEASE_URL` or
    `FOUNDRY_USERNAME` and `FOUNDRY_PASSWORD`. The former is a time-limited
