@@ -114,7 +114,7 @@ describe("controller-driven token movement", () => {
 });
 
 describe("token selection and combat turns", () => {
-  test("selects the default token and then cycles owned tokens in stable order", () => {
+  test("the first Q press advances from the effective default token", () => {
     const manager = managerHarness();
     const feature = new TokenSelect(featureInstance(manager) as unknown as MindFlayer);
     const player = { id: "player", name: "Player" };
@@ -129,12 +129,12 @@ describe("token selection and combat turns", () => {
     game.user.getFlag.mockReturnValueOnce(undefined);
     manager.tick(1, { controller: keypad });
     expect(game.user.setFlag).toHaveBeenLastCalledWith(
-      "mindflayer-token-controller", "selectedToken_player", "a",
+      "mindflayer-token-controller", "selectedToken_player", "b",
     );
-    game.user.getFlag.mockReturnValueOnce("a");
+    game.user.getFlag.mockReturnValueOnce("b");
     manager.tick(2, { controller: keypad });
     expect(game.user.setFlag).toHaveBeenLastCalledWith(
-      "mindflayer-token-controller", "selectedToken_player", "b",
+      "mindflayer-token-controller", "selectedToken_player", "a",
     );
     expect(canvas.activeLayer.releaseAll).toHaveBeenCalledTimes(2);
   });
@@ -153,6 +153,21 @@ describe("token selection and combat turns", () => {
     manager.tick(2, { assigned: { player, isJustDown: () => true } });
     expect(game.user.setFlag).toHaveBeenCalledWith(
       "mindflayer-token-controller", "selectedToken_player", "a",
+    );
+  });
+
+  test("a stale selection advances from the first owned token", () => {
+    const manager = managerHarness();
+    const feature = new TokenSelect(featureInstance(manager) as unknown as MindFlayer);
+    const player = { id: "player", name: "Player" };
+    canvas.tokens.placeables = ["a", "b"].map((id) => ({
+      id, name: id, actor: { testUserPermission: () => true }, refresh: vi.fn(),
+    }));
+    game.user.getFlag.mockReturnValue("removed-token");
+    feature.ready();
+    manager.tick(1, { controller: { player, isJustDown: () => true } });
+    expect(game.user.setFlag).toHaveBeenCalledWith(
+      "mindflayer-token-controller", "selectedToken_player", "b",
     );
   });
 

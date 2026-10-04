@@ -104,12 +104,8 @@ export function setDefaultToken(user: UserRef) {
     selectedToken = allTokens.find(
       (token: TokenRef) => token.actor?.id == character.id,
     );
-    if (selectedToken) {
-      selectedToken = selectedToken.id;
-    }
-  } else if (allTokens.length > 0) {
-    selectedToken = allTokens[0].id;
   }
+  selectedToken = selectedToken?.id ?? allTokens[0]?.id ?? null;
   game.user.setFlag(VTT_MODULE_NAME, "selectedToken_" + user.id, selectedToken);
   console.debug(
     LOG_PREFIX +

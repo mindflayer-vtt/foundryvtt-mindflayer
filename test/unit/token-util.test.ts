@@ -35,11 +35,12 @@ describe("token utilities at the Foundry 14 boundary", () => {
       { id: "p1", name: "One", character: { id: "actor-b" } },
       { id: "p2", name: "Two", character: null },
       { id: "p3", name: "Three", character: null },
+      { id: "p4", name: "Four", character: { id: "actor-off-scene" } },
     ];
-    canvas.tokens.placeables = [token("a", { p1: 3, p2: 3 }, "actor-a"), token("b", { p1: 3 }, "actor-b")];
+    canvas.tokens.placeables = [token("a", { p1: 3, p2: 3, p4: 3 }, "actor-a"), token("b", { p1: 3 }, "actor-b")];
     users.forEach(TokenUtil.setDefaultToken);
     expect(game.user.setFlag.mock.calls.map((call: unknown[]) => call.slice(1))).toEqual([
-      ["selectedToken_p1", "b"], ["selectedToken_p2", "a"], ["selectedToken_p3", null],
+      ["selectedToken_p1", "b"], ["selectedToken_p2", "a"], ["selectedToken_p3", null], ["selectedToken_p4", "a"],
     ]);
   });
 

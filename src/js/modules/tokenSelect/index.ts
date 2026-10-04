@@ -71,32 +71,19 @@ export default class TokenSelect extends AbstractSubModule {
     if (player === null) {
       return;
     }
-    const currentTokenId = game.user.getFlag(
+    const tokens = TokenUtil.findAllTokensFor(player);
+    const currentToken = TokenUtil.getTokenFor(player, true);
+    const currentIndex = tokens.findIndex((token: { id: string }) => token.id === currentToken?.id);
+    const nextToken = tokens[(currentIndex + 1) % tokens.length];
+    game.user.setFlag(
       VTT_MODULE_NAME,
       "selectedToken_" + player.id,
+      nextToken.id,
     );
-
-    if (!currentTokenId) {
-      TokenUtil.setDefaultToken(player);
-    } else {
-      const tokens = TokenUtil.findAllTokensFor(player);
-      let i = 0;
-      for (; i < tokens.length; i++) {
-        if (currentTokenId == tokens[i].id) {
-          break;
-        }
-      }
-      i = (i + 1) % tokens.length;
-      game.user.setFlag(
-        VTT_MODULE_NAME,
-        "selectedToken_" + player.id,
-        tokens[i].id,
-      );
-      console.debug(
-        LOG_PREFIX +
-          `selected token '${tokens[i].name}' for player '${player.name}'`,
-      );
-    }
+    console.debug(
+      LOG_PREFIX +
+        `selected token '${nextToken.name}' for player '${player.name}'`,
+    );
     TokenUtil.deselectAllTokens();
   }
 }
