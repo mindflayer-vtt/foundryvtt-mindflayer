@@ -241,6 +241,32 @@ describe("keypad feature integrations", () => {
     handler.unhook();
   });
 
+  test("keeps door input active when a player's token is temporarily absent", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000);
+    const keypad = { player: { id: "player", name: "One" }, isJustDown: vi.fn(() => true) };
+    game.user.getFlag.mockReturnValue("hero");
+    const door = {
+      bounds: { left: 50, right: 70, top: 50, bottom: 70 },
+      doorControl: { _onMouseDown: vi.fn() },
+    };
+    canvas.walls.doors = [door];
+    const manager = managerWith([keypad]);
+    const handler = new DoorHandler(instanceWith(manager) as unknown as MindFlayer);
+    handler.ready();
+
+    expect(() => manager.tick(1_000)).not.toThrow();
+    expect(door.doorControl._onMouseDown).not.toHaveBeenCalled();
+
+    canvas.tokens.placeables = [{
+      id: "hero", name: "Hero",
+      bounds: { left: 100, right: 200, top: 100, bottom: 200 },
+    }];
+    manager.tick(1_050);
+    expect(door.doorControl._onMouseDown).toHaveBeenCalledOnce();
+    handler.unhook();
+  });
+
   test("door handling does not subscribe when Foundry canvas support is disabled", () => {
     const manager = managerWith([]);
     const handler = new DoorHandler(instanceWith(manager, { core: { noCanvas: true } }) as unknown as MindFlayer);

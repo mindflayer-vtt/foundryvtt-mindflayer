@@ -100,7 +100,8 @@ export default class DoorHandler extends AbstractSubModule {
   #enqueueDoors(keypad: Keypad): void {
     const player = keypad.player;
     if (!player) return;
-    const token = TokenUtil.getTokenFor(player);
+    const token = TokenUtil.getTokenFor(player, true);
+    if (!token) return;
     const tokenBounds = token.bounds;
 
     const interactionBounds = new Rectangle(
