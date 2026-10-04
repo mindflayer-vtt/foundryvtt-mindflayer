@@ -64,8 +64,6 @@ export default class Fullscreen extends AbstractSubModule {
       onDown: () => {},
       onUp: () => {
         this.enabled = !this.enabled;
-        // clear all notifications as some of them may be permanent
-        ui.notifications.clear();
       },
       restricted: false, // Restrict this Keybinding to gamemaster only?
       reservedModifiers: [], // If the ALT modifier is pressed, the notification is permanent instead of temporary
@@ -107,6 +105,8 @@ export default class Fullscreen extends AbstractSubModule {
     } else {
       $body.removeClass("hide-ui");
     }
+    // Scene loading can create a permanent notification before fullscreen starts.
+    ui.notifications.clear();
     this.wakeLock.enabled = this.enabled;
     this.wakeLock.ensureWakeLock();
   }
@@ -161,7 +161,7 @@ export default class Fullscreen extends AbstractSubModule {
     message: unknown,
     type: unknown,
     options?: { permanent?: boolean; [key: string]: unknown },
-  ): void {
+  ): unknown {
     if (this.enabled && options?.permanent) {
       console.debug(SUB_LOG_PREFIX + "disabled permanent notification");
       options = {
@@ -169,7 +169,7 @@ export default class Fullscreen extends AbstractSubModule {
         permanent: false,
       };
     }
-    wrapped(message, type, options);
+    return wrapped(message, type, options);
   }
 
 }

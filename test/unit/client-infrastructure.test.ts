@@ -86,6 +86,13 @@ describe("fullscreen client shell", () => {
     fullscreen.unhook();
   });
 
+  test("clears scene-loading notifications when fullscreen is enabled programmatically", () => {
+    const fullscreen = createFullscreen();
+    fullscreen.enabled = true;
+    expect(ui.notifications.clear).toHaveBeenCalledOnce();
+    fullscreen.unhook();
+  });
+
   test("blocks token control and downgrades permanent notifications only while hidden", () => {
     const fullscreen = createFullscreen();
     const controlWrapper = libWrapper.register.mock.calls.find(
@@ -107,6 +114,20 @@ describe("fullscreen client shell", () => {
     fullscreen.enabled = false;
     notificationWrapper(notify, "message", "info", { permanent: true });
     expect(notify).toHaveBeenLastCalledWith("message", "info", { permanent: true });
+    fullscreen.unhook();
+  });
+
+  test("preserves Foundry's notification handle for later updates and dismissal", () => {
+    const fullscreen = createFullscreen();
+    fullscreen.enabled = true;
+    const notificationWrapper = libWrapper.register.mock.calls.find(
+      (call: [unknown, string, ...unknown[]]) => call[1].endsWith("Notifications.prototype.notify"),
+    )[2];
+    const notification = { id: 7, remove: vi.fn() };
+    const notify = vi.fn(() => notification);
+    expect(notificationWrapper(notify, "Loading Scene", "info", { permanent: true }))
+      .toBe(notification);
+    expect(notify).toHaveBeenCalledWith("Loading Scene", "info", { permanent: false });
     fullscreen.unhook();
   });
 
