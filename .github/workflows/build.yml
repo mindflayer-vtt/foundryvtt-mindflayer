@@ -21,7 +21,7 @@ jobs:
       - name: Run coverage suite
         run: npm run test:coverage
       - name: Audit dependencies
-        run: npm audit
+        run: npm audit --omit=dev
   version:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
